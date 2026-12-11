@@ -1,11 +1,21 @@
 from io import BytesIO
+from pathlib import Path
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse
 import pandas as pd
 from src.predictor import KidneyStoneRiskPredictor
 from src.schema import HealthRecordInput
 
+BASE_DIR = Path(__file__).resolve().parent
+TEMPLATE_PATH = BASE_DIR / "templates" / "index.html"
+
 app = FastAPI(title="Kidney Stone Risk Estimator API", version="0.1.0")
 predictor = KidneyStoneRiskPredictor()
+
+
+@app.get("/", response_class=HTMLResponse)
+def home() -> HTMLResponse:
+    return HTMLResponse(content=TEMPLATE_PATH.read_text(encoding="utf-8"))
 
 
 @app.get("/health")

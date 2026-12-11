@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kidney Stone Risk Estimator</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; background: #f9fafb; }
+    h1 { margin-bottom: 0.25rem; }
+    .disclaimer { background: #fef3c7; border-left: 4px solid #d97706; padding: 0.75rem 1rem; border-radius: 6px; margin-bottom: 1.5rem; font-size: 0.92rem; }
+    .card { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 1.25rem; margin-bottom: 1.5rem; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.85rem; }
+    label { display: flex; flex-direction: column; font-size: 0.85rem; font-weight: 600; gap: 0.3rem; }
+    input, select { padding: 0.5rem 0.6rem; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.95rem; }
+    button { margin-top: 1rem; background: #2563eb; color: #fff; border: none; padding: 0.6rem 1.1rem; border-radius: 6px; font-size: 0.95rem; font-weight: 600; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    .result-box { margin-top: 1rem; padding: 0.9rem; background: #f3f4f6; border-radius: 8px; font-size: 0.92rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9rem; }
+    th, td { border: 1px solid #e5e7eb; padding: 0.5rem 0.65rem; text-align: left; }
+    th { background: #f3f4f6; }
+    .error { color: #b91c1c; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Kidney Stone Risk Estimator</h1>
+  <p style="margin-top:0; color:#4b5563;">Tabular risk-scoring prototype backed by NHANES features.</p>
+
+  <div class="disclaimer">
+    <strong>Informational only:</strong> Estimated risk probabilities are for educational and decision-support exploration only and are not a medical diagnosis.
+  </div>
+
+  <!-- Single Record Form -->
+  <div class="card">
+    <h2 style="margin-top:0;">Single Health Record</h2>
+    <form id="record-form">
+      <div class="grid">
+        <label>Age (years)
+          <input type="number" step="1" name="age_years" value="42" required />
+        </label>
+        <label>Sex
+          <select name="sex_code" required>
+            <option value="1">1 — Male</option>
+            <option value="2">2 — Female</option>
+          </select>
+        </label>
+        <label>BMI
+          <input type="number" step="0.1" name="bmi" placeholder="e.g. 27.5" />
+        </label>
+        <label>Waist (cm)
+          <input type="number" step="0.1" name="waist_cm" placeholder="e.g. 92.0" />
+        </label>
+        <label>Serum Calcium (mg/dL)
+          <input type="number" step="0.01" name="serum_calcium_mg_dl" placeholder="e.g. 9.5" />
+        </label>
+        <label>Serum Creatinine (mg/dL)
+          <input type="number" step="0.01" name="serum_creatinine_mg_dl" placeholder="e.g. 0.95" />
+        </label>
+        <label>Serum Uric Acid (mg/dL)
+          <input type="number" step="0.1" name="serum_uric_acid_mg_dl" placeholder="e.g. 5.8" />
+        </label>
+        <label>BUN (mg/dL)
+          <input type="number" step="0.1" name="bun_mg_dl" placeholder="e.g. 14.0" />
+        </label>
+        <label>Serum Glucose (mg/dL)
+          <input type="number" step="0.1" name="serum_glucose_mg_dl" placeholder="e.g. 95.0" />
+        </label>
+        <label>Serum Phosphorus (mg/dL)
+          <input type="number" step="0.1" name="serum_phosphorus_mg_dl" placeholder="e.g. 3.5" />
+        </label>
+      </div>
+      <button type="submit">Estimate Risk</button>
+    </form>
+    <div id="record-result" class="result-box" style="display:none;"></div>
+  </div>
+
+  <!-- CSV Upload -->
+  <div class="card">
+    <h2 style="margin-top:0;">Batch CSV Upload</h2>
+    <p style="margin-top:0; font-size:0.9rem; color:#4b5563;">
+      Upload a <code>.csv</code> containing any subset of the feature columns (missing fields are imputed automatically).
+    </p>
+    <form id="csv-form">
+      <input type="file" id="csv-file" accept=".csv" required />
+      <br />
+      <button type="submit">Score CSV</button>
+    </form>
+    <div id="csv-result" class="result-box" style="display:none;"></div>
+  </div>
+
+  <script>
+    const recordForm = document.getElementById("record-form");
+    const recordResult = document.getElementById("record-result");
+
+    recordForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const formData = new FormData(recordForm);
+      const payload = {};
+      for (const [key, val] of formData.entries()) {
+        if (val === "") {
+          payload[key] = null;
+        } else if (key === "sex_code") {
+          payload[key] = parseInt(val, 10);
+        } else {
+          payload[key] = parseFloat(val);
+        }
+      }
+
+      recordResult.style.display = "block";
+      recordResult.innerHTML = "Calculating...";
+
+      try {
+        const res = await fetch("/predict/record", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          recordResult.innerHTML = `<span class="error">Error:</span> ${JSON.stringify(data.detail || data)}`;
+          return;
+        }
+        recordResult.innerHTML = `
+          <strong>Estimated Risk:</strong> ${data.risk_percentage}% (${data.risk_band.toUpperCase()})<br/>
+          <strong>Probability:</strong> ${data.risk_probability}<br/>
+          <strong>Model:</strong> <code>${data.model_version}</code>
+        `;
+      } catch (err) {
+        recordResult.innerHTML = `<span class="error">Request failed:</span> ${err.message}`;
+      }
+    });
+
+    const csvForm = document.getElementById("csv-form");
+    const csvResult = document.getElementById("csv-result");
+
+    csvForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fileInput = document.getElementById("csv-file");
+      if (!fileInput.files.length) return;
+
+      const formData = new FormData();
+      formData.append("file", fileInput.files[0]);
+
+      csvResult.style.display = "block";
+      csvResult.innerHTML = "Scoring rows...";
+
+      try {
+        const res = await fetch("/predict/csv", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          csvResult.innerHTML = `<span class="error">Error:</span> ${data.detail || "Upload failed"}`;
+          return;
+        }
+
+        const rowsHtml = data.predictions.map((p) => `
+          <tr>
+            <td>${p.row_index}</td>
+            <td>${p.risk_percentage}%</td>
+            <td>${p.risk_band}</td>
+            <td>${p.risk_probability}</td>
+          </tr>
+        `).join("");
+
+        csvResult.innerHTML = `
+          <div><strong>Scored rows:</strong> ${data.count}</div>
+          <table>
+            <thead>
+              <tr><th>Row</th><th>Risk %</th><th>Band</th><th>Probability</th></tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        `;
+      } catch (err) {
+        csvResult.innerHTML = `<span class="error">Upload failed:</span> ${err.message}`;
+      }
+    });
+  </script>
+</body>
+</html>
