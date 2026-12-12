@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kidney Stone Risk Estimator</title>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; background: #f9fafb; }
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 920px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; background: #f9fafb; }
     h1 { margin-bottom: 0.25rem; }
     .disclaimer { background: #fef3c7; border-left: 4px solid #d97706; padding: 0.75rem 1rem; border-radius: 6px; margin-bottom: 1.5rem; font-size: 0.92rem; }
     .card { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 1.25rem; margin-bottom: 1.5rem; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
@@ -16,8 +16,11 @@
     button:hover { background: #1d4ed8; }
     .result-box { margin-top: 1rem; padding: 0.9rem; background: #f3f4f6; border-radius: 8px; font-size: 0.92rem; }
     table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9rem; }
-    th, td { border: 1px solid #e5e7eb; padding: 0.5rem 0.65rem; text-align: left; }
+    th, td { border: 1px solid #e5e7eb; padding: 0.5rem 0.65rem; text-align: left; vertical-align: top; }
     th { background: #f3f4f6; }
+    ul.factors { margin: 0.4rem 0 0 1.2rem; padding: 0; }
+    .up { color: #b91c1c; font-weight: 600; }
+    .down { color: #047857; font-weight: 600; }
     .error { color: #b91c1c; font-weight: 600; }
   </style>
 </head>
@@ -88,6 +91,16 @@
   </div>
 
   <script>
+    function formatFactors(factors) {
+      if (!factors || !factors.length) return "None";
+      return factors.map((f) => {
+        const sign = f.prob_impact > 0 ? "+" : "";
+        const cls = f.prob_impact > 0 ? "up" : (f.prob_impact < 0 ? "down" : "");
+        const valText = f.value === null ? "missing" : f.value;
+        return `<li><code>${f.feature}</code> (${valText}): <span class="${cls}">${sign}${f.prob_impact}</span></li>`;
+      }).join("");
+    }
+
     const recordForm = document.getElementById("record-form");
     const recordResult = document.getElementById("record-result");
 
@@ -123,6 +136,8 @@
           <strong>Estimated Risk:</strong> ${data.risk_percentage}% (${data.risk_band.toUpperCase()})<br/>
           <strong>Probability:</strong> ${data.risk_probability}<br/>
           <strong>Model:</strong> <code>${data.model_version}</code>
+          <div style="margin-top:0.6rem;"><strong>Top Feature Shifts (vs. median):</strong></div>
+          <ul class="factors">${formatFactors(data.top_factors)}</ul>
         `;
       } catch (err) {
         recordResult.innerHTML = `<span class="error">Request failed:</span> ${err.message}`;
@@ -160,6 +175,7 @@
             <td>${p.risk_percentage}%</td>
             <td>${p.risk_band}</td>
             <td>${p.risk_probability}</td>
+            <td><ul class="factors">${formatFactors(p.top_factors)}</ul></td>
           </tr>
         `).join("");
 
@@ -167,7 +183,7 @@
           <div><strong>Scored rows:</strong> ${data.count}</div>
           <table>
             <thead>
-              <tr><th>Row</th><th>Risk %</th><th>Band</th><th>Probability</th></tr>
+              <tr><th>Row</th><th>Risk %</th><th>Band</th><th>Probability</th><th>Top Feature Shifts</th></tr>
             </thead>
             <tbody>${rowsHtml}</tbody>
           </table>
